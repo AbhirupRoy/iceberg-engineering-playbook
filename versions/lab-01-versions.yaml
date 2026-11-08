@@ -1,0 +1,64 @@
+lab:
+  id: LAB-01
+  name: Docker Infrastructure & Iceberg Environment Bootstrap
+  status: in_progress
+
+runtime:
+  python: "3.11.18"
+  java: "17"
+  scala: "2.12"
+
+iceberg:
+  version: "1.12.0"
+  format_version: 2
+  file_format: PARQUET
+  spark_runtime_artifact: "org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.12.0"
+
+spark:
+  version: "3.5.9"
+  deployment: local
+
+storage:
+  provider: rustfs
+  version: "1.0.4"
+  protocol: s3
+  bucket: warehouse
+  path_style_access: true
+
+catalogs:
+  rest:
+    implementation: apache-iceberg-rest-fixture
+    image: "apache/iceberg-rest-fixture"
+    image_tag: latest
+    image_digest: "sha256:db8de90b5b7693d4ac334c336f91d9bbe320d7b19f4f514d26de84cdfbcbfe8d"
+    pinning_strategy: digest
+    purpose: learning_and_integration_testing
+
+  nessie:
+    version: "0.108.8"
+    persistence: rocksdb
+    default_branch: main
+
+data:
+  format: parquet
+  iceberg_format_version: 2
+
+environment:
+  docker_compose: "5.6.1"
+  target_memory_gb: 16
+
+infrastructure_images:
+  aws_cli:
+    image: "amazon/aws-cli"
+    version: "2.32.15"
+    purpose: warehouse_bucket_initialization
+
+validation:
+  rustfs: passed
+  rest_fixture: passed
+  bucket_initialization: passed
+  spark_iceberg: pending
+  table_write_read: pending
+  physical_inspection: pending
+  nessie_persistence: pending
+  integration_tests: pending

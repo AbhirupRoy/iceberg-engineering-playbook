@@ -1,0 +1,96 @@
+services:
+
+  rustfs:
+    image: rustfs/rustfs:1.0.4
+    container_name: iceberg-rustfs
+
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ROOT_USER}
+      RUSTFS_SECRET_KEY: ${RUSTFS_ROOT_PASSWORD}
+      RUSTFS_OBS_LOG_STDOUT_ENABLED: "true"
+
+    command: /data
+
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+
+    volumes:
+      - rustfs_data:/data
+
+    networks:
+      - iceberg-lab-net
+
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - --fail
+        - http://localhost:9000/health/ready
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  create-bucket:
+    image: amazon/aws-cli:2.32.15
+    container_name: iceberg-create-bucket
+
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_DEFAULT_REGION: ${AWS_REGION}
+      AWS_EC2_METADATA_DISABLED: "true"
+
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+
+        aws --endpoint-url http://rustfs:9000 \
+          s3api head-bucket --bucket warehouse >/dev/null 2>&1 ||
+        aws --endpoint-url http://rustfs:9000 \
+          s3api create-bucket --bucket warehouse
+
+        echo "Warehouse bucket initialization completed."
+
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
+    networks:
+      - iceberg-lab-net
+
+  rest:
+    image: apache/iceberg-rest-fixture@sha256:db8de90b5b7693d4ac334c336f91d9bbe320d7b19f4f514d26de84cdfbcbfe8d
+    container_name: iceberg-rest
+
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION}
+
+      CATALOG_WAREHOUSE: s3://warehouse/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://rustfs:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+
+    ports:
+      - "8181:8181"
+
+    depends_on:
+      rustfs:
+        condition: service_healthy
+      create-bucket:
+        condition: service_completed_successfully
+
+    networks:
+      - iceberg-lab-net
+
+volumes:
+  rustfs_data:
+
+networks:
+  iceberg-lab-net:
+    name: iceberg-lab-net
+    driver: bridge
