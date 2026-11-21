@@ -1,3 +1,4 @@
+
 services:
 
   rustfs:
@@ -87,8 +88,47 @@ services:
     networks:
       - iceberg-lab-net
 
+  nessie-volume-init:
+    image: busybox:1.37.0
+    container_name: iceberg-nessie-volume-init
+
+    user: "0:0"
+
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        chown -R 10000:10001 /nessie-rocksdb
+        chmod 0750 /nessie-rocksdb
+        echo "Nessie RocksDB volume permissions initialized."
+
+    volumes:
+      - nessie_data:/nessie-rocksdb
+
+  nessie:
+    image: ghcr.io/projectnessie/nessie:0.108.8
+    container_name: iceberg-nessie
+
+    environment:
+      NESSIE_VERSION_STORE_TYPE: ROCKSDB
+      NESSIE_VERSION_STORE_PERSIST_ROCKS_DATABASE_PATH: /nessie-rocksdb
+
+    ports:
+      - "19120:19120"
+
+    volumes:
+      - nessie_data:/nessie-rocksdb
+
+    depends_on:
+      nessie-volume-init:
+        condition: service_completed_successfully
+
+    networks:
+      - iceberg-lab-net
+
 volumes:
   rustfs_data:
+  nessie_data:
 
 networks:
   iceberg-lab-net:
