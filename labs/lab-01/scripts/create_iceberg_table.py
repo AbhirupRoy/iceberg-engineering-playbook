@@ -1,25 +1,32 @@
+
 #!/usr/bin/env python3
 
-"""Create and validate the LAB-01 Iceberg customer table."""
+"""Create, recover, and validate the LAB-01 Iceberg customer table."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
 import boto3
-from pyspark.sql import SparkSession
 
 from iceberg_lab.config import DEFAULT_CONFIG
 from iceberg_lab.spark import create_spark_session
 
-TABLE_NAME = "demo.default.customer"
-EXPECTED_CUSTOMER_IDS = {1, 2, 3}
+CATALOG_NAME = DEFAULT_CONFIG.default_catalog
+NAMESPACE = "default"
+TABLE_IDENTIFIER = f"{NAMESPACE}.customer"
+TABLE_NAME = f"{CATALOG_NAME}.{TABLE_IDENTIFIER}"
 
-# Matches the default Iceberg table location created by the LAB-01 SQL.
-TABLE_STORAGE_PREFIX = "default/customer/"
+EXPECTED_CUSTOMER_IDS = {1, 2, 3}
+EXPECTED_FORMAT_VERSION = 2
+
+TABLE_STORAGE_PREFIX = f"{NAMESPACE}/customer/"
+TABLE_METADATA_PREFIX = f"{TABLE_STORAGE_PREFIX}metadata/"
 
 SQL_FILE = (
     Path(__file__).resolve().parents[1]
@@ -35,8 +42,6 @@ def load_sql_statements() -> list[str]:
         raise FileNotFoundError(f"SQL file not found: {SQL_FILE}")
 
     content = SQL_FILE.read_text(encoding="utf-8")
-
-    # Remove full-line SQL comments before splitting statements.
     content = re.sub(r"(?m)^\s*--.*$", "", content)
 
     statements = [
@@ -51,8 +56,8 @@ def load_sql_statements() -> list[str]:
     return statements
 
 
-def table_storage_has_objects() -> bool:
-    """Check whether the expected table location already has S3 objects."""
+def get_warehouse_bucket() -> str:
+    """Extract and validate the bucket name from the warehouse URI."""
 
     warehouse = urlparse(DEFAULT_CONFIG.warehouse_uri)
 
@@ -62,18 +67,22 @@ def table_storage_has_objects() -> bool:
             f"received: {DEFAULT_CONFIG.warehouse_uri}"
         )
 
-    bucket = os.getenv("S3_BUCKET", warehouse.netloc)
+    return warehouse.netloc
+
+
+def create_s3_client() -> Any:
+    """Create an authenticated S3 client for the local RustFS service."""
+
     access_key = os.getenv("AWS_ACCESS_KEY_ID")
     secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
 
     if not access_key or not secret_key:
         raise RuntimeError(
-            "Cannot safely check the table storage location. Set "
-            "AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY before running "
-            "this script. Load infrastructure/docker/.env first."
+            "RustFS credentials are missing. Set AWS_ACCESS_KEY_ID and "
+            "AWS_SECRET_ACCESS_KEY. Load infrastructure/docker/.env first."
         )
 
-    s3 = boto3.client(
+    return boto3.client(
         "s3",
         endpoint_url=DEFAULT_CONFIG.s3_endpoint,
         aws_access_key_id=access_key,
@@ -81,7 +90,11 @@ def table_storage_has_objects() -> bool:
         region_name=os.getenv("AWS_REGION", "us-east-1"),
     )
 
-    response = s3.list_objects_v2(
+
+def table_storage_has_objects(s3_client: Any, bucket: str) -> bool:
+    """Check whether the expected table storage prefix contains objects."""
+
+    response = s3_client.list_objects_v2(
         Bucket=bucket,
         Prefix=TABLE_STORAGE_PREFIX,
         MaxKeys=1,
@@ -90,30 +103,194 @@ def table_storage_has_objects() -> bool:
     return bool(response.get("Contents"))
 
 
-def execute_sql(spark: SparkSession) -> None:
-    """Create the table when safe and avoid duplicate initial inserts."""
+def find_latest_metadata_file(
+    s3_client: Any,
+    bucket: str,
+) -> str | None:
+    """Find and validate the latest Iceberg metadata JSON file.
 
-    statements = load_sql_statements()
-    table_exists = spark.catalog.tableExists(TABLE_NAME)
+    The selection uses Iceberg's last-updated-ms field rather than relying
+    on S3 listing order or object LastModified timestamps.
+    """
 
-    if not table_exists:
-        print(f"Table {TABLE_NAME} is not registered in the catalog.")
-        print("Checking its expected RustFS storage location...")
+    paginator = s3_client.get_paginator("list_objects_v2")
+    metadata_versions: list[tuple[int, str, dict[str, Any]]] = []
 
-        if table_storage_has_objects():
-            raise RuntimeError(
-                f"Storage objects already exist under "
-                f"s3://{os.getenv('S3_BUCKET', 'warehouse')}/"
-                f"{TABLE_STORAGE_PREFIX}, but {TABLE_NAME} is not registered "
-                "in the REST catalog. Refusing to recreate the table. "
-                "Inspect the existing Iceberg metadata and recover the "
-                "catalog registration deliberately."
+    for page in paginator.paginate(
+        Bucket=bucket,
+        Prefix=TABLE_METADATA_PREFIX,
+    ):
+        for obj in page.get("Contents", []):
+            key = obj["Key"]
+
+            if not key.endswith(".metadata.json"):
+                continue
+
+            response = s3_client.get_object(
+                Bucket=bucket,
+                Key=key,
             )
 
-        print("Storage location is empty. Safe to initialize the table.")
+            metadata = json.loads(response["Body"].read())
+
+            metadata_location = metadata.get("location", "").rstrip("/")
+            expected_location = (
+                f"{DEFAULT_CONFIG.warehouse_uri.rstrip('/')}/"
+                f"{NAMESPACE}/customer"
+            ).rstrip("/")
+
+            if metadata_location != expected_location:
+                raise RuntimeError(
+                    f"Unexpected table location in {key}: "
+                    f"{metadata_location}. Expected {expected_location}."
+                )
+
+            if metadata.get("format-version") != EXPECTED_FORMAT_VERSION:
+                raise RuntimeError(
+                    f"Unexpected Iceberg format version in {key}: "
+                    f"{metadata.get('format-version')}. "
+                    f"Expected {EXPECTED_FORMAT_VERSION}."
+                )
+
+            table_uuid = metadata.get("table-uuid")
+            last_updated_ms = metadata.get("last-updated-ms")
+
+            if not table_uuid or not isinstance(last_updated_ms, int):
+                raise RuntimeError(
+                    f"Missing or invalid table UUID/last-updated-ms in {key}."
+                )
+
+            metadata_versions.append(
+                (last_updated_ms, key, metadata)
+            )
+
+    if not metadata_versions:
+        return None
+
+    # All metadata versions in this table directory should belong to
+    # the same Iceberg table.
+    table_uuids = {
+        metadata["table-uuid"]
+        for _, _, metadata in metadata_versions
+    }
+
+    if len(table_uuids) != 1:
+        raise RuntimeError(
+            "Multiple Iceberg table UUIDs were found under the expected "
+            f"storage prefix: {sorted(table_uuids)}. "
+            "Refusing automatic catalog recovery."
+        )
+
+    _, latest_key, latest_metadata = max(
+        metadata_versions,
+        key=lambda item: item[0],
+    )
+
+    current_snapshot_id = latest_metadata.get("current-snapshot-id")
+    snapshots = latest_metadata.get("snapshots", [])
+
+    if not isinstance(current_snapshot_id, int) or current_snapshot_id <= 0:
+        raise RuntimeError(
+            "The latest metadata file does not contain a valid current "
+            f"snapshot ID: {current_snapshot_id}"
+        )
+
+    if not any(
+        snapshot.get("snapshot-id") == current_snapshot_id
+        for snapshot in snapshots
+    ):
+        raise RuntimeError(
+            "The current snapshot ID is not present in the metadata "
+            f"snapshot list: {current_snapshot_id}"
+        )
+
+    return f"s3://{bucket}/{latest_key}"
+
+
+def register_existing_table(
+    spark: Any,
+    metadata_file: str,
+) -> None:
+    """Restore the REST Catalog entry from existing Iceberg metadata."""
+
+    print("\nExisting Iceberg metadata found in RustFS.")
+    print(f"Metadata file: {metadata_file}")
+    print(f"Registering {TABLE_NAME} in the REST Catalog...")
+
+    # The REST fixture may have lost the namespace as well as the table.
+    spark.sql(
+        f"CREATE NAMESPACE IF NOT EXISTS "
+        f"{CATALOG_NAME}.{NAMESPACE}"
+    )
+
+    # Escape SQL string literals before constructing the CALL statement.
+    table_literal = TABLE_IDENTIFIER.replace("'", "''")
+    metadata_literal = metadata_file.replace("'", "''")
+
+    result = spark.sql(
+        f"""
+        CALL {CATALOG_NAME}.system.register_table(
+            table => '{table_literal}',
+            metadata_file => '{metadata_literal}'
+        )
+        """
+    )
+
+    result.show(truncate=False)
+
+    if not spark.catalog.tableExists(TABLE_NAME):
+        raise RuntimeError(
+            f"Catalog registration returned without making "
+            f"{TABLE_NAME} accessible."
+        )
+
+    print("REST Catalog registration recovery: SUCCESS")
+
+
+def prepare_table(spark: Any) -> bool:
+    """Ensure the table is registered, recovering it if necessary.
+
+    Returns True if the table was recovered from existing metadata.
+    """
+
+    if spark.catalog.tableExists(TABLE_NAME):
+        print(f"Table {TABLE_NAME} is already registered.")
+        return False
+
+    print(f"Table {TABLE_NAME} is not registered.")
+    print("Checking its RustFS storage location...")
+
+    bucket = get_warehouse_bucket()
+    s3_client = create_s3_client()
+
+    if not table_storage_has_objects(s3_client, bucket):
+        print("Table storage is empty. Safe to initialize the table.")
+        return False
+
+    metadata_file = find_latest_metadata_file(s3_client, bucket)
+
+    if metadata_file is None:
+        raise RuntimeError(
+            f"Objects exist under s3://{bucket}/{TABLE_STORAGE_PREFIX}, "
+            "but no valid Iceberg metadata JSON was found. "
+            "Refusing to recreate the table."
+        )
+
+    register_existing_table(spark, metadata_file)
+    return True
+
+
+def execute_sql(spark: Any, recovered: bool) -> None:
+    """Execute table DDL and initial inserts without duplicating records."""
+
+    statements = load_sql_statements()
 
     for statement in statements:
         normalized = statement.lstrip().upper()
+
+        if recovered and normalized.startswith("CREATE TABLE"):
+            print("Skipping CREATE TABLE: existing table was recovered.")
+            continue
 
         if normalized.startswith("INSERT INTO"):
             existing_count = spark.table(TABLE_NAME).count()
@@ -135,7 +312,7 @@ def execute_sql(spark: SparkSession) -> None:
             spark.sql(statement)
 
 
-def validate_table(spark: SparkSession) -> None:
+def validate_table(spark: Any) -> None:
     """Validate the customer table row count and customer IDs."""
 
     df = spark.table(TABLE_NAME)
@@ -175,7 +352,8 @@ def main() -> None:
         print("Spark version:", spark.version)
         print("Executing SQL file:", SQL_FILE)
 
-        execute_sql(spark)
+        recovered = prepare_table(spark)
+        execute_sql(spark, recovered)
         validate_table(spark)
 
     finally:
