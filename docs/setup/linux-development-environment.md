@@ -329,6 +329,14 @@ sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin d
 
 Why use the official repository: it provides Docker's Engine and Compose plugin packages. Avoid mixing the distribution's `docker.io` package with Docker CE packages unless you have deliberately selected and documented that packaging model.
 
+The original VM reported Docker Engine 29.5.0 and Compose plugin 5.6.1. APT package revisions include distribution-specific suffixes, so the short `docker --version` value alone is not enough to reconstruct the exact Debian package revision. Before installing, inspect available package versions:
+
+```bash
+apt-cache madison docker-ce docker-ce-cli docker-compose-plugin containerd.io docker-buildx-plugin
+```
+
+Choose the Docker Engine and Compose plugin versions that match the approved matrix where those versions are available for the Ubuntu release. For exact package-level reproducibility, install the full package version strings reported by APT (including epoch/revision suffixes), and record them in the dated environment inventory. If the approved versions are unavailable for that Ubuntu release, do not silently claim an exact match: install a supported compatible version only after recording the deviation in the version matrix. The existing environment's exact APT package revision strings were not captured, so this guide does not invent them.
+
 ### 8.2 Start and verify Docker
 
 ```bash
@@ -641,7 +649,8 @@ Use the upstream instructions when package repositories, installer behavior, or 
 - [pyenv Python build dependencies](https://github.com/pyenv/pyenv/wiki#suggested-build-environment)
 - [uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 - [Docker Engine installation on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
-- [Docker post-installation steps for Linux](https://docs.docker.com/engine/install/linux-postinstall/)\n- [Docker packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
+- [Docker post-installation steps for Linux](https://docs.docker.com/engine/install/linux-postinstall/) 
+- [Docker packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 - [Docker Compose plugin installation](https://docs.docker.com/compose/install/linux/)
 - [Ubuntu Java development setup](https://ubuntu.com/developers/docs/howto/java-setup/)
 
