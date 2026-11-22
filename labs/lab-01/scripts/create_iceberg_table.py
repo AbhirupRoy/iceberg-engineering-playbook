@@ -1,7 +1,17 @@
 
 #!/usr/bin/env python3
 
-"""Create, recover, and validate the LAB-01 Iceberg customer table."""
+"""Create, recover, and validate the LAB-01 Iceberg customer table.
+
+The script handles two distinct starting states:
+1. The catalog already knows the table, so the script validates its rows.
+2. The catalog entry is missing. The script checks RustFS before deciding
+   whether it is safe to create a new table or whether existing Iceberg
+   metadata must be registered back into the catalog.
+
+This is a controlled, single-writer learning-lab recovery utility. It is
+not a production concurrency-safe catalog recovery service.
+"""
 
 from __future__ import annotations
 
@@ -17,6 +27,9 @@ import boto3
 from iceberg_lab.config import DEFAULT_CONFIG
 from iceberg_lab.spark import create_spark_session
 
+# Keep the logical catalog and table identifiers separate from the
+# physical warehouse path. The catalog name is used by Spark SQL; the
+# namespace/table path identifies the objects written to RustFS.
 CATALOG_NAME = DEFAULT_CONFIG.default_catalog
 NAMESPACE = "default"
 TABLE_IDENTIFIER = f"{NAMESPACE}.customer"
@@ -36,7 +49,13 @@ SQL_FILE = (
 
 
 def load_sql_statements() -> list[str]:
-    """Load SQL statements, removing standalone SQL comment lines."""
+    """Read the lab SQL file and split it into executable statements.
+
+    The SQL file is the source of truth for table DDL and seed data. We
+    remove standalone comment lines before splitting because this small
+    lab loader is intentionally not a full SQL parser.
+    """
+
 
     if not SQL_FILE.is_file():
         raise FileNotFoundError(f"SQL file not found: {SQL_FILE}")
@@ -113,6 +132,8 @@ def find_latest_metadata_file(
     on S3 listing order or object LastModified timestamps.
     """
 
+    # A paginator is necessary because a table can have more objects than
+    # fit in one ListObjectsV2 response. Do not assume one page is complete.
     paginator = s3_client.get_paginator("list_objects_v2")
     metadata_versions: list[tuple[int, str, dict[str, Any]]] = []
 
@@ -131,6 +152,9 @@ def find_latest_metadata_file(
                 Key=key,
             )
 
+            # Iceberg metadata JSON is the authoritative description of a
+            # table version. Validate its location and format before using
+            # it to reconnect a catalog entry to existing table storage.
             metadata = json.loads(response["Body"].read())
 
             metadata_location = metadata.get("location", "").rstrip("/")
@@ -181,6 +205,9 @@ def find_latest_metadata_file(
             "Refusing automatic catalog recovery."
         )
 
+    # Select by Iceberg last-updated-ms, not object-store listing order or
+    # S3 LastModified. The metadata timestamp describes the table metadata
+    # version itself and is the field this recovery check is designed around.
     _, latest_key, latest_metadata = max(
         metadata_versions,
         key=lambda item: item[0],
@@ -227,6 +254,9 @@ def register_existing_table(
     table_literal = TABLE_IDENTIFIER.replace("'", "''")
     metadata_literal = metadata_file.replace("'", "''")
 
+    # register_table tells the REST catalog to adopt an existing Iceberg
+    # metadata file. It does not rewrite Parquet data or rebuild manifests;
+    # it restores the catalog-to-metadata pointer for this table.
     result = spark.sql(
         f"""
         CALL {CATALOG_NAME}.system.register_table(
@@ -263,6 +293,9 @@ def prepare_table(spark: Any) -> bool:
     bucket = get_warehouse_bucket()
     s3_client = create_s3_client()
 
+    # A missing catalog entry does not prove that the table is absent.
+    # Check object storage first: recreating a table over existing files
+    # could orphan or conflict with valid Iceberg metadata.
     if not table_storage_has_objects(s3_client, bucket):
         print("Table storage is empty. Safe to initialize the table.")
         return False
@@ -288,10 +321,15 @@ def execute_sql(spark: Any, recovered: bool) -> None:
     for statement in statements:
         normalized = statement.lstrip().upper()
 
+        # Recovery has already registered the existing table. Re-running
+        # CREATE TABLE is unnecessary and could conflict with that state.
         if recovered and normalized.startswith("CREATE TABLE"):
             print("Skipping CREATE TABLE: existing table was recovered.")
             continue
 
+        # Seed data is deliberately idempotent for the expected LAB-01
+        # state: insert only into an empty table, skip the exact expected
+        # row count, and stop for any unexpected partial population.
         if normalized.startswith("INSERT INTO"):
             existing_count = spark.table(TABLE_NAME).count()
 
