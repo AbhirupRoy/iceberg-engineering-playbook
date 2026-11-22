@@ -4,9 +4,9 @@
 
 This guide rebuilds the host development environment used by the Apache Iceberg engineering playbook. It is intended for a new Ubuntu VM and records both the installation sequence and the reason for each tool.
 
-**Validated environment:** the project has been developed and exercised on an Ubuntu Linux VMware VM with approximately 16 GB RAM. The exact Ubuntu release should be recorded with `cat /etc/os-release` when a new machine is provisioned. The commands below target Ubuntu/Debian systems using APT. They are not claimed to be tested unchanged on Fedora, RHEL, Arch, Alpine, or Linux distributions derived from Ubuntu.
+**Validated environment:** the project has been developed and exercised on an Ubuntu Linux VMware VM with approximately 16 GB RAM. The exact Ubuntu release should be recorded with `cat /etc/os-release` when a new machine is provisioned. The selected and exercised path is **Ubuntu on the existing Linux VM**, using APT and Bash. The Docker repository instructions in this guide are specifically for Ubuntu; do not apply them unchanged to Debian or another distribution. Fedora, RHEL, Arch, Alpine, and other distributions require their own package-manager and Docker installation instructions.
 
-The guide is a reproducible installation recipe reconstructed from the working project environment. A second clean VM has not yet been used to execute every step from beginning to end. Treat the final clean-room run as a required validation task, not as already completed evidence.
+This guide consolidates the actual choices, corrections, and successful validation evidence from the existing VM. We do not have a second VM, so a separate clean-room rebuild has not been performed. That is a limitation to record, not a reason to introduce a different setup path or delay documenting the working one.
 
 ## 2. Architecture: what is installed where
 
@@ -53,7 +53,7 @@ Do not casually upgrade one component in isolation. Check `versions/lab-01-versi
 
 | Component | Project baseline |
 |---|---|
-| Python | 3.11.18 |
+| Ubuntu system Python | Distribution-managed; `/usr/bin/python3` was 3.12.3 on the working VM |\n| pyenv | 2.8.14-17-ge6669f0a observed |\n| Python | 3.11.18 |
 | uv | 0.13.6 observed in the working environment |
 | PySpark / Spark | 3.5.9 |
 | Scala binary version | 2.12 |
@@ -65,7 +65,7 @@ Do not casually upgrade one component in isolation. Check `versions/lab-01-versi
 | Iceberg format version | 2 |
 | Table data format | Parquet |
 | Docker Engine | 29.5.0 observed in the working environment |
-| Docker Compose plugin | 5.6.1 observed in the working environment |
+| Docker Compose plugin | 5.6.1 observed in the working environment |\n| GCC | 13.3.0 observed |\n| GNU Make | 4.3 observed |\n| Git | 2.43.0 observed |
 
 Some host tools (APT packages, Docker Engine, Compose, pyenv) can receive security or maintenance updates. Record the actual installed versions in the environment inventory. The application compatibility baseline above must remain unchanged unless a deliberate architecture decision is made.
 
@@ -142,6 +142,8 @@ Use the official pyenv Git repository:
 git clone https://github.com/pyenv/pyenv.git ~/.pyenv
 ```
 
+The working VM reported `pyenv 2.8.14-17-ge6669f0a`. The command above obtains the current upstream checkout at clone time; it does not pin pyenv itself to that historical build. The project Python runtime is independently pinned to 3.11.18 by `.python-version` and pyenv. Record `pyenv --version` when reproducing the setup, and do not confuse the pyenv manager's version with the Python interpreter version.
+
 Why: pyenv manages multiple Python interpreters under the user's home directory. It does not replace `/usr/bin/python3`.
 
 Add pyenv initialization to Bash. First inspect the current configuration so you do not append duplicate initialization blocks:
@@ -183,13 +185,7 @@ pyenv install 3.11.18
 
 Why: pyenv downloads and compiles CPython 3.11.18 using the build libraries installed earlier.
 
-From the repository directory (after cloning it in section 10), run:
-
-```bash
-pyenv local 3.11.18
-```
-
-This writes/sets the repository's `.python-version` file. In this project that file is already tracked, so after cloning, verify it contains `3.11.18`; do not overwrite it unnecessarily.
+After cloning the repository in section 10, enter its root directory. The tracked `.python-version` file already selects 3.11.18, so the normal path is simply to let pyenv read that file. Verify it with `cat .python-version` and `pyenv version`; do not rewrite it unless you are deliberately changing the project interpreter pin. `pyenv local 3.11.18` is only needed if you are creating the file in a new project, not when setting up this repository.
 
 Verify:
 
@@ -273,7 +269,7 @@ Docker is used for infrastructure services only. Spark remains a host process.
 
 ### 8.1 Install from Docker's official APT repository
 
-Follow the current official Docker instructions for the specific Ubuntu release. The commands below reflect Docker's APT repository method.
+Follow the current official Docker instructions for the specific Ubuntu release. The commands below reflect Docker's APT repository method and use the Ubuntu repository URL. They are not Debian instructions.
 
 ```bash
 sudo apt update
@@ -319,7 +315,7 @@ The `hello-world` container is a smoke test: it confirms that the Docker CLI can
 
 ### 8.3 Docker permissions and security
 
-Initially, use `sudo docker ...` if needed. For convenience on a personal development VM, a user may be added to the `docker` group:
+Initially, use `sudo docker ...` if needed. The existing project workflow does not require adding the user to the `docker` group; using `sudo` is the conservative default. For convenience on a personal development VM, a user may optionally be added to the `docker` group:
 
 ```bash
 sudo usermod -aG docker "$USER"
@@ -393,7 +389,7 @@ Why:
 - `.env` is ignored by Git; `.env.example` is the safe template tracked in the repository.
 - `chmod 600` restricts access to the file to its owner.
 
-The template contains disposable local-development credentials. They are not production secrets. Change them if the VM is reachable by untrusted users or networks, and keep the file out of Git. Never paste real credentials into documentation, source code, screenshots, or commit messages.
+The example file contains weak, disposable local-development values (`admin` / `password`) so the stack can be bootstrapped locally. Before exposing the VM to any other machine or network, replace them in the ignored `.env` file with strong local values. Keep the RustFS root access key/password and the S3 client access key/secret aligned: the AWS-compatible client credentials must authenticate against the RustFS credentials. Keep `.env` out of Git. Never paste real credentials into documentation, source code, screenshots, or commit messages. The Compose services publish ports on the host interfaces; do not assume the weak example credentials are safe on a shared or reachable network.
 
 ## 11. Create the isolated Python environment
 
@@ -431,6 +427,17 @@ Expected:
 - Python executable located inside the repository's `.venv`.
 - PySpark 3.5.9.
 - pytest and Ruff available from the locked development dependencies.
+
+### 11.1 Spark and Iceberg JARs: do not install a second Spark distribution
+
+The chosen setup does not install a separate Spark distribution on the host and does not run Spark in a container. The pinned `pyspark==3.5.9` Python dependency supplies the Spark distribution used by the local process.
+
+The repository's `config/spark/spark-defaults.conf` declares these Maven artifacts:
+
+- `org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.12.0` — Iceberg's Spark 3.5 runtime compiled for Scala 2.12.
+- `org.apache.iceberg:iceberg-aws-bundle:1.12.0` — S3FileIO and AWS SDK integration used to access the S3-compatible RustFS endpoint.
+
+Spark resolves these packages from Maven repositories when the Spark process starts and caches them in the user's local Ivy/cache directory. Therefore, the first Spark startup needs outbound network access to the configured Maven repositories. Do not download arbitrary JARs manually or change artifact versions independently of the approved Spark/Scala/Iceberg compatibility set.
 
 ## 12. Check host ports and Docker configuration
 
@@ -494,6 +501,22 @@ make logs
 make lab-01-status
 ```
 
+### 13.1 Understand the service network and endpoints
+
+A client running on the Ubuntu host (Spark and the Python validation scripts) connects through published host ports, such as `http://localhost:9000` for RustFS and `http://localhost:8181` for the REST catalog. Containers communicate with each other over the Compose network using service DNS names, such as `rustfs:9000` and `rest:8181`. Do not interchange these host-side and container-side addresses.
+
+Compose starts these components:
+
+| Container/service | Purpose | Persistence |
+|---|---|---|
+| RustFS | S3-compatible object storage | `rustfs_data` named volume |
+| create-bucket | One-shot creation of the `warehouse` bucket using AWS CLI against RustFS | No persistent service state |
+| REST fixture | Iceberg REST catalog endpoint with SQLite JDBC catalog state | SQLite file in container writable layer; table objects are in RustFS |
+| Nessie volume init | One-shot ownership/permission initialization for the RocksDB volume | No persistent service state of its own |
+| Nessie | Separate versioned catalog experiment | `nessie_data` named volume |
+
+The `amazon/aws-cli:2.32.15` image is only a command-line client talking to the local RustFS endpoint. It does not create or use an AWS account or paid AWS service. The REST fixture is pinned by image digest in Compose; Nessie and RustFS are pinned to their approved image versions.
+
 ## 14. Safe shutdown and persistence
 
 Routine shutdown:
@@ -511,7 +534,7 @@ docker ps -a
 docker volume ls
 ```
 
-The current Compose project has used the volume names `docker_rustfs_data` and `docker_nessie_data`. Confirm actual names in the new environment because the Compose project name can change volume prefixes.
+The Compose file declares the named volumes `rustfs_data` and `nessie_data`. Docker Compose prefixes actual volume names with the Compose project name; in the working VM the resulting names were `docker_rustfs_data` and `docker_nessie_data`. Confirm the actual names with `docker volume ls` because a different project directory or `COMPOSE_PROJECT_NAME` can change the prefix.
 
 Never use `docker compose down -v` or `make destroy CONFIRM_DESTROY=YES` for routine shutdown. Those operations remove persistent volumes and their data.
 
@@ -522,9 +545,9 @@ Persistence boundaries:
 - Host `.venv`: independent of Docker containers and volumes.
 - Local `infrastructure/docker/.env`: host file, not stored in Docker volumes.
 
-## 15. Fresh-machine validation checklist
+## 15. Rebuild checklist for this chosen environment
 
-Do not call the new VM ready until every applicable item has been checked.
+Use this checklist when provisioning or repairing the existing workstation. It records the expected path; it is not a claim that a second VM has been tested.
 
 - [ ] Confirmed OS release and CPU architecture.
 - [ ] Installed Git, curl, compiler/build tools, and CPython build libraries.
@@ -544,7 +567,7 @@ Do not call the new VM ready until every applicable item has been checked.
 - [ ] Ran `make check` successfully.
 - [ ] Ran `make down` and confirmed persistent volumes remain.
 
-Record the actual outputs and OS release in a dated session log. A clean-room rebuild is only validated after these checks have been executed on the new machine.
+Record the actual outputs and OS release in a dated session log. The current VM has passed the LAB-01 startup, table, metadata, lint, and test checks recorded in the progress tracker and session logs. A separate clean-machine rebuild remains unverified because no second VM is available.
 
 ## 16. Common failures and diagnostic approach
 
@@ -565,7 +588,24 @@ Record the actual outputs and OS release in a dated session log. A clean-room re
 
 Diagnose the layer that failed before changing versions. A Python PATH problem is not fixed by reinstalling Spark; a Docker volume problem is not fixed by changing Iceberg table properties.
 
-## 17. Official installation references
+## 17. Chosen path versus approaches we are not using
+
+The following are deliberate project decisions, not interchangeable alternatives to switch between casually:
+
+| Concern | Chosen path | Not the path for this lab | Why |
+|---|---|---|---|
+| Python interpreter | pyenv-managed CPython 3.11.18 | Replacing Ubuntu's `/usr/bin/python3` or installing project packages globally | Protects OS tooling and isolates the project runtime |
+| Python dependencies | uv + tracked `pyproject.toml`/`uv.lock` + repository `.venv` | Global pip installs or an untracked environment | Reproducible dependency resolution and clean removal |
+| Spark execution | Host-local Spark through PySpark 3.5.9 | Spark container/cluster deployment at this stage | Fewer moving parts on the 16 GB learning VM; easier local debugging |
+| Java | Host OpenJDK 17 | Upgrading Java to satisfy an auxiliary CLI without compatibility review | Java 17 is the approved Spark/Iceberg baseline |
+| Infrastructure | Docker Compose | Installing RustFS/catalog services directly on Ubuntu | Isolates service dependencies and lifecycle |
+| Object store | RustFS 1.0.4 | MinIO or paid AWS S3 | RustFS is the selected local S3-compatible store for this project |
+| Catalog experiments | Apache REST fixture and Project Nessie as separate services | Treating REST and Nessie as one catalog, or replacing one with the other | They teach different catalog models and have separate persistence |
+| Runtime artifacts | Spark 3.5.9 + Scala 2.12 + Iceberg 1.12.0 | Mixing arbitrary Spark, Scala, or Iceberg JAR versions | These artifacts form a compatibility set |
+
+Do not install standalone Spark, Hadoop, MinIO, a Hive Metastore, Trino, Flink, Kafka, or PyIceberg as part of this bootstrap. Those are future learning phases and will be introduced with their own pinned versions and focused labs. The host needs Docker, Java, Python/uv, and the tools listed in this guide for the current LAB-01 baseline.
+
+## 18. Official installation references
 
 Use the upstream instructions when package repositories, installer behavior, or supported OS releases change:
 
@@ -577,7 +617,7 @@ Use the upstream instructions when package repositories, installer behavior, or 
 - [Docker Compose plugin installation](https://docs.docker.com/compose/install/linux/)
 - [Ubuntu Java development setup](https://ubuntu.com/developers/docs/howto/java-setup/)
 
-## 18. Related project documentation
+## 19. Related project documentation
 
 - [Root README](../../README.md)
 - [Documentation index](../README.md)
