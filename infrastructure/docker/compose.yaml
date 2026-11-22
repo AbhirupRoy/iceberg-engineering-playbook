@@ -1,28 +1,53 @@
+# ============================================================
+# Apache Iceberg LAB-01 - containerized infrastructure
+# ============================================================
+#
+# Spark runs locally on the Ubuntu host. This Compose project runs only
+# the supporting services: RustFS object storage, the Iceberg REST
+# catalog fixture, and Project Nessie. Keeping Spark on the host lets
+# the lab use the isolated uv environment while infrastructure remains
+# reproducible and disposable through Docker.
+#
+# The service names below are Docker DNS names and are used by containers
+# to communicate with one another. Host-run Spark instead uses localhost
+# and the published host ports configured in config/spark/spark-defaults.conf.
 
 services:
 
   rustfs:
+    # Pin the local S3-compatible object store version so the lab does not
+    # silently change behaviour when a newer image is published.
     image: rustfs/rustfs:1.0.4
     container_name: iceberg-rustfs
 
     environment:
+      # RustFS root credentials are supplied through the ignored local .env
+      # file. Keep the same credentials in the AWS_* variables used by the
+      # S3 clients and helper container.
       RUSTFS_ACCESS_KEY: ${RUSTFS_ROOT_USER}
       RUSTFS_SECRET_KEY: ${RUSTFS_ROOT_PASSWORD}
       RUSTFS_OBS_LOG_STDOUT_ENABLED: "true"
 
+    # RustFS stores its data under /data inside the container.
     command: /data
 
     ports:
+      # S3 API and administrative console, respectively. These bindings
+      # publish ports on the host; use only on a trusted local environment.
       - "9000:9000"
       - "9001:9001"
 
     volumes:
+      # A named volume survives container recreation and ordinary "compose
+      # down". It is removed only by an explicit volume-destroy operation.
       - rustfs_data:/data
 
     networks:
       - iceberg-lab-net
 
     healthcheck:
+      # The readiness endpoint checks that RustFS is accepting requests;
+      # container process state alone is not sufficient for dependent startup.
       test:
         - CMD
         - curl
@@ -34,6 +59,8 @@ services:
       start_period: 20s
 
   create-bucket:
+    # AWS CLI is used only as an S3 API client. The --endpoint-url argument
+    # directs every operation to RustFS; no AWS account or cloud service is used.
     image: amazon/aws-cli:2.32.15
     container_name: iceberg-create-bucket
 
@@ -41,13 +68,18 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_DEFAULT_REGION: ${AWS_REGION}
+      # Prevent the CLI from trying to obtain credentials from EC2 metadata.
       AWS_EC2_METADATA_DISABLED: "true"
 
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        # Stop on the first failed command so bucket initialization cannot
+        # report success if both the existence check and creation fail.
         set -e
 
+        # Create the warehouse bucket only when it does not already exist.
+        # This makes the helper safe to rerun during ordinary lab startup.
         aws --endpoint-url http://rustfs:9000 \
           s3api head-bucket --bucket warehouse >/dev/null 2>&1 ||
         aws --endpoint-url http://rustfs:9000 \
@@ -56,6 +88,7 @@ services:
         echo "Warehouse bucket initialization completed."
 
     depends_on:
+      # Wait for RustFS's health check before making S3 API requests.
       rustfs:
         condition: service_healthy
 
@@ -63,6 +96,9 @@ services:
       - iceberg-lab-net
 
   rest:
+    # Pin the official Iceberg REST fixture by immutable digest. The fixture
+    # provides the REST catalog API used in this lab; it is not the Nessie
+    # catalog and is intentionally a separate catalog experiment.
     image: apache/iceberg-rest-fixture@sha256:db8de90b5b7693d4ac334c336f91d9bbe320d7b19f4f514d26de84cdfbcbfe8d
     container_name: iceberg-rest
 
@@ -71,17 +107,23 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_REGION: ${AWS_REGION}
 
+      # The catalog stores table metadata in the configured catalog backend;
+      # Iceberg metadata, manifests, and data files are written to RustFS.
       CATALOG_WAREHOUSE: s3://warehouse/
       CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      # Containers reach RustFS through Docker DNS, not localhost.
       CATALOG_S3_ENDPOINT: http://rustfs:9000
       CATALOG_S3_PATH__STYLE__ACCESS: "true"
 
     ports:
+      # Host-local Spark connects to this published REST endpoint.
       - "8181:8181"
 
     depends_on:
       rustfs:
         condition: service_healthy
+      # The bucket helper is a one-shot service. REST starts only after it
+      # exits successfully, ensuring its warehouse bucket already exists.
       create-bucket:
         condition: service_completed_successfully
 
@@ -89,47 +131,67 @@ services:
       - iceberg-lab-net
 
   nessie-volume-init:
+    # One-shot permission initializer for the persistent RocksDB directory.
+    # Nessie's container process runs as UID 10000 / GID 10001; the mounted
+    # volume must be writable by that identity before Nessie starts.
     image: busybox:1.37.0
     container_name: iceberg-nessie-volume-init
 
+    # Root is required only for the ownership change on the named volume.
     user: "0:0"
 
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        # Fail if the ownership/permission preparation cannot be completed.
         set -e
         chown -R 10000:10001 /nessie-rocksdb
         chmod 0750 /nessie-rocksdb
         echo "Nessie RocksDB volume permissions initialized."
 
     volumes:
+      # Mount the same persistent volume that the Nessie service will use.
       - nessie_data:/nessie-rocksdb
 
   nessie:
+    # Pin Nessie independently from the Iceberg REST fixture. This service
+    # demonstrates a versioned catalog with persistent reference state.
     image: ghcr.io/projectnessie/nessie:0.108.8
     container_name: iceberg-nessie
 
     environment:
+      # Select RocksDB as the local version-store implementation and place
+      # its database in the mounted persistent volume.
       NESSIE_VERSION_STORE_TYPE: ROCKSDB
       NESSIE_VERSION_STORE_PERSIST_ROCKS_DATABASE_PATH: /nessie-rocksdb
 
     ports:
+      # Host-local clients use this published Nessie API endpoint.
       - "19120:19120"
 
     volumes:
+      # Persist branches, tags, and other Nessie version-store state across
+      # container recreation and ordinary Compose shutdown.
       - nessie_data:/nessie-rocksdb
 
     depends_on:
+      # Ensure the volume has correct ownership before the non-root service
+      # process opens its RocksDB database.
       nessie-volume-init:
         condition: service_completed_successfully
 
     networks:
       - iceberg-lab-net
 
+# Named volumes are deliberately separate from container lifecycles:
+# rustfs_data holds Iceberg table objects; nessie_data holds Nessie RocksDB.
+# A normal "docker compose down" preserves both.
 volumes:
   rustfs_data:
   nessie_data:
 
+# A dedicated bridge network gives containers stable service-name DNS.
+# Host applications reach these services through the published ports above.
 networks:
   iceberg-lab-net:
     name: iceberg-lab-net
