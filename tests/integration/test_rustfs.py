@@ -1,9 +1,14 @@
+"""Integration tests for the RustFS S3-compatible object store.
 
-"""Integration tests for the RustFS S3-compatible object store."""
+These tests exercise the S3 API exposed by the local RustFS container.
+They require the Docker services to be running and the credentials from
+infrastructure/docker/.env to be present in the test process environment.
+"""
 
 from __future__ import annotations
 
 import os
+from urllib.parse import urlparse
 
 import boto3
 import pytest
@@ -13,7 +18,11 @@ from iceberg_lab.config import DEFAULT_CONFIG
 
 @pytest.fixture(scope="module")
 def s3_client():
-    """Create an S3 client connected to the local RustFS service."""
+    """Create one S3 client for this test module.
+
+    Module scope avoids repeatedly constructing the same boto3 client.
+    The endpoint is RustFS, not AWS; boto3 is simply the S3 protocol client.
+    """
 
     access_key = os.getenv("AWS_ACCESS_KEY_ID")
     secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
@@ -35,9 +44,12 @@ def s3_client():
 
 @pytest.fixture(scope="module")
 def warehouse_bucket() -> str:
-    """Return the configured warehouse bucket name."""
+    """Return the bucket component of the configured s3:// warehouse URI.
 
-    from urllib.parse import urlparse
+    For s3://warehouse/, urlparse places "warehouse" in netloc. Checking the
+    scheme and bucket avoids silently issuing requests against an invalid
+    or local-filesystem warehouse configuration.
+    """
 
     parsed = urlparse(DEFAULT_CONFIG.warehouse_uri)
 
@@ -50,7 +62,7 @@ def warehouse_bucket() -> str:
 
 
 def test_rustfs_endpoint_is_accessible(s3_client):
-    """Verify that the RustFS S3 endpoint accepts authenticated requests."""
+    """Verify that RustFS accepts an authenticated S3 API request."""
 
     response = s3_client.list_buckets()
 
@@ -69,7 +81,12 @@ def test_warehouse_bucket_supports_object_listing(
     s3_client,
     warehouse_bucket,
 ):
-    """Verify that objects can be listed from the warehouse bucket."""
+    """Verify that the bucket supports object listing.
+
+    MaxKeys=1 deliberately limits the response to a small sample. KeyCount
+    can be zero for an empty bucket; this test checks API accessibility, not
+    that a particular number of objects exists.
+    """
 
     response = s3_client.list_objects_v2(
         Bucket=warehouse_bucket,
@@ -81,7 +98,13 @@ def test_warehouse_bucket_supports_object_listing(
 
 
 def test_customer_table_objects_exist(s3_client, warehouse_bucket):
-    """Verify that the LAB-01 customer table has physical objects in RustFS."""
+    """Verify that LAB-01 has written physical objects below the table prefix.
+
+    Iceberg stores metadata JSON, manifest files, and Parquet data files as
+    separate objects. This check proves that at least one object exists under
+    the customer table's storage location; detailed file-type inspection is
+    performed by the lab inspection script and other tests.
+    """
 
     prefix = "default/customer/"
 
