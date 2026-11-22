@@ -24,6 +24,31 @@ This repository is a reproducible engineering curriculum, not merely a collectio
 | [LAB-01 session log](../labs/lab-01/SESSION-2026-11-22.md) | Dated execution evidence and troubleshooting |
 | [Engineering notes](engineering-notes/README.md) | Cross-cutting engineering lessons |
 
+## Repository file and script criteria
+
+Keep the repository focused on the Iceberg learning and engineering objectives. Add a file only when it has a clear responsibility and a maintained role in the project.
+
+Before adding a script or other implementation file, confirm:
+
+1. **Distinct purpose:** It provides a capability that is not already implemented by an existing Make target, Python module, SQL file, test, or Docker Compose service.
+2. **Clear owner and caller:** Its intended user and invocation path are known (developer, test suite, CI, container entrypoint, or operator).
+3. **Single source of configuration:** It reuses the project's pinned versions, configuration, credentials, and environment conventions instead of duplicating them.
+4. **Safe lifecycle:** Its effects are explicit. Destructive actions require an unambiguous name, explicit confirmation, and documentation of exactly what is deleted or changed.
+5. **Repeatability:** It is safe to rerun where practical, handles failures clearly, and does not leave unexplained partial state.
+6. **Validation:** It has an appropriate test, assertion, or documented verification procedure.
+7. **Learner documentation:** Non-obvious commands and decisions explain what they do, why they are needed, expected effects, and relevant failure modes.
+
+Prefer the existing project interfaces:
+- **Makefile** for developer-facing orchestration and common workflows.
+- **Python modules/scripts** for reusable logic, validation, and operations that need structured error handling or testability.
+- **SQL files** for versioned, reviewable SQL examples and table operations.
+- **Docker Compose** for containerized infrastructure and service lifecycle.
+- **Tests** for repeatable assertions of expected behaviour.
+
+Do not add a shell script that only wraps an existing Make target, a second dependency installation path, or a duplicate start/stop/reset interface. A shell script is appropriate when it performs a genuinely distinct operation that is clearer and safer as a script than as a Make recipe or Python module.
+
+Apply the same purpose test to documentation: keep durable concepts, architecture decisions, operating instructions, and reusable troubleshooting guidance. Do not retain one-off retrospective documents when their lasting lesson can be expressed more clearly as a concise project standard or incorporated into the relevant guide. Keep session-specific evidence in dated session logs and current status in the progress tracker.
+
 ## Learning workflow
 
 **Understand → Design → Implement → Observe → Validate → Document → Review**
