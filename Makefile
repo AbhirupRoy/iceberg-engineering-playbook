@@ -1,20 +1,32 @@
-# Python package manager and Docker Compose command can be overridden when needed.
+# ============================================================
+# Apache Iceberg engineering playbook - project automation
+# ============================================================
+#
+# This Makefile provides repeatable entry points for Python setup,
+# Docker infrastructure, LAB-01 validation, and code-quality checks.
+# The actual Iceberg logic remains in Python, SQL, Spark configuration,
+# and Docker Compose; Make coordinates those components.
+#
+# GNU Make expands $(...) variables before the shell runs. Inside recipes,
+# use $$ when a dollar sign must reach the shell for runtime expansion.
+
+# Allow callers to select alternative executables without editing this file.
 UV ?= uv
 COMPOSE ?= docker compose
 
-# Keep the Compose definition and its local credentials in predictable locations.
+# Keep the Compose definition and local credentials in predictable locations.
+# The .env file is local and ignored by Git; .env.example is the committed
+# template. Passing the env file explicitly avoids implicit discovery rules.
 COMPOSE_FILE ?= infrastructure/docker/compose.yaml
 COMPOSE_ENV_FILE ?= infrastructure/docker/.env
-
-# Reuse the same Compose arguments for every infrastructure lifecycle command.
 COMPOSE_ARGS = --env-file $(COMPOSE_ENV_FILE) -f $(COMPOSE_FILE)
 
-# Spark reads this directory automatically; callers do not need to pass it
-# separately when running the lab's PySpark scripts.
+# Spark reads this directory during session startup. Exporting it from Make
+# ensures child PySpark processes use the project's checked-in settings.
 export SPARK_CONF_DIR := $(CURDIR)/config/spark
 
-# Startup readiness checks use a bounded wait rather than assuming that
-# "docker compose up -d" means every application is already accepting requests.
+# Readiness checks are bounded so an unhealthy service cannot cause endless
+# polling. Override these values for slower/faster local machines.
 READY_TIMEOUT_SECONDS ?= 120
 READY_POLL_INTERVAL_SECONDS ?= 5
 
@@ -27,6 +39,8 @@ READY_POLL_INTERVAL_SECONDS ?= 5
 # Environment validation
 # ------------------------------------------------------------
 
+# Fail early when local credentials have not been created. This gives a
+# direct instruction instead of a later Compose interpolation error.
 check-env:
 	@if [ ! -f "$(COMPOSE_ENV_FILE)" ]; then \
 		echo "ERROR: Environment file not found: $(COMPOSE_ENV_FILE)"; \
@@ -34,8 +48,8 @@ check-env:
 		exit 1; \
 	fi
 
-# Ask Compose to parse and validate the merged configuration before
-# starting containers. --quiet checks validity without printing secrets.
+# Parse and validate the merged Compose configuration before starting
+# containers. --quiet checks validity without printing resolved secrets.
 compose-config: check-env
 	$(COMPOSE) $(COMPOSE_ARGS) config --quiet
 	@echo "Docker Compose configuration: VALID"
@@ -44,8 +58,8 @@ compose-config: check-env
 # Python environment
 # ------------------------------------------------------------
 
-# Install exactly the versions recorded in uv.lock, including development
-# tools such as pytest and Ruff. --locked prevents accidental lockfile edits.
+# Install the exact versions recorded in uv.lock, including development
+# tools such as pytest and Ruff. --locked prevents silent lockfile changes.
 bootstrap:
 	$(UV) sync --locked --all-groups
 
@@ -53,24 +67,27 @@ bootstrap:
 # LAB-01 infrastructure lifecycle
 # ------------------------------------------------------------
 
-# Infrastructure-only operation: create/start containers in the background.
-# This intentionally does not wait for service readiness or run Spark scripts.
+# Infrastructure-only operation: start containers in the background.
+# It does not wait for application readiness or execute Spark scripts.
 lab-01-up: compose-config
 	$(COMPOSE) $(COMPOSE_ARGS) up -d
 
 # Complete LAB-01 startup and validation workflow.
 #
-# Docker can report a container as started before the application inside it
-# has finished initializing. This target waits for each HTTP API, then checks
-# object storage and prepares/inspects the Iceberg table.
+# A running container is not necessarily a ready application. This target
+# polls each service endpoint before attempting object-store or Spark work.
+# The timeout makes startup failure bounded and visible.
 #
-# It runs the commands in one shell so exported credentials remain available
-# to all Python scripts. set -eu stops the workflow at the first failure.
+# All recipe lines run in one shell. set -e stops on a failed command and
+# set -u rejects unset variables. The local env file is sourced for this
+# process so credentials are inherited by the Python S3 validation script.
 #
-# Override READY_TIMEOUT_SECONDS or READY_POLL_INTERVAL_SECONDS when a slower
-# machine needs a longer startup window or a different polling frequency.
-# Preview the expanded recipe without executing it (GNU Make dry-run):
+# READY_TIMEOUT_SECONDS is the total polling budget. The poll interval
+# controls how often curl is retried. Example dry-run:
 # make -n lab-01-start READY_TIMEOUT_SECONDS=240 READY_POLL_INTERVAL_SECONDS=5
+#
+# GNU Make consumes single-dollar expressions itself. The doubled $$ below
+# passes shell variables such as $service_name through to runtime expansion.
 lab-01-start: lab-01-up
 	@set -eu; \
 	if ! command -v curl >/dev/null 2>&1; then \
@@ -81,16 +98,16 @@ lab-01-start: lab-01-up
 		service_name="$$1"; \
 		endpoint_url="$$2"; \
 		elapsed_seconds=0; \
-		echo "Waiting for $${service_name}: $${endpoint_url}"; \
+		echo "Waiting for $\{service_name}: $\{endpoint_url}"; \
 		while [ "$$elapsed_seconds" -lt "$(READY_TIMEOUT_SECONDS)" ]; do \
 			if curl --fail --silent "$$endpoint_url" >/dev/null 2>&1; then \
-				echo "$${service_name}: READY"; \
+				echo "$\{service_name}: READY"; \
 				return 0; \
 			fi; \
 			sleep "$(READY_POLL_INTERVAL_SECONDS)"; \
 			elapsed_seconds=$$((elapsed_seconds + $(READY_POLL_INTERVAL_SECONDS))); \
 		done; \
-		echo "ERROR: $${service_name} did not become ready within $(READY_TIMEOUT_SECONDS) seconds."; \
+		echo "ERROR: $\{service_name} did not become ready within $(READY_TIMEOUT_SECONDS) seconds."; \
 		return 1; \
 	}; \
 	wait_for_endpoint "RustFS" "http://localhost:9000/health/ready"; \
@@ -107,22 +124,23 @@ lab-01-start: lab-01-up
 	$(UV) run --locked python labs/lab-01/scripts/inspect_table.py; \
 	echo "LAB-01 startup and validation: SUCCESS"
 
-# Stop containers and remove the Compose network, but preserve named volumes.
-# This makes the command suitable for normal end-of-session shutdown.
+# Normal shutdown: remove containers and network but preserve named volumes.
+# RustFS objects and Nessie RocksDB state remain for the next session.
 lab-01-down: check-env
 	$(COMPOSE) $(COMPOSE_ARGS) down --remove-orphans
 
-# Restart containers without deleting named volumes or their persistent data.
-# Readiness and table validation can then be performed with lab-01-start.
+# Restart containers without deleting named volumes. This is a container
+# lifecycle restart, not a data reset. Run lab-01-start for full validation.
 lab-01-restart: check-env
 	$(COMPOSE) $(COMPOSE_ARGS) down --remove-orphans
 	$(COMPOSE) $(COMPOSE_ARGS) up -d
 
-# Show container states after validating the Compose configuration.
+# Container process state is not the same as application readiness.
 lab-01-status: compose-config
 	$(COMPOSE) $(COMPOSE_ARGS) ps
 
-# Follow service logs to help diagnose startup or runtime failures.
+# Follow logs for startup/runtime troubleshooting; Ctrl+C stops log streaming,
+# not the containers themselves.
 lab-01-logs: compose-config
 	$(COMPOSE) $(COMPOSE_ARGS) logs -f
 
@@ -130,28 +148,24 @@ lab-01-logs: compose-config
 # Backward-compatible shortcuts
 # ------------------------------------------------------------
 
-# Keep the short commands available for existing workflows.
 up: lab-01-up
-
 down: lab-01-down
-
 restart: lab-01-restart
 
-# Reset is deliberately non-destructive: it restarts containers but preserves
-# named volumes. Use destroy only when intentionally removing lab data.
+# Reset is deliberately non-destructive and preserves named volumes.
+# The destroy target below is the only routine target that removes them.
 reset: lab-01-restart
 
 ps: lab-01-status
-
 logs: lab-01-logs
 
 # ------------------------------------------------------------
 # Explicitly destructive operation
 # ------------------------------------------------------------
 
-# Require an explicit confirmation variable before removing named volumes.
-# This prevents a routine cleanup command from deleting the Iceberg warehouse
-# or Nessie persistence data.
+# Require explicit confirmation before deleting persistent lab data.
+# --volumes removes the RustFS warehouse and Nessie RocksDB volumes;
+# restarting containers cannot recover data deleted by this operation.
 destroy: check-env
 	@if [ "$(CONFIRM_DESTROY)" != "YES" ]; then \
 		echo "WARNING: This deletes Docker volumes and lab data."; \
@@ -164,13 +178,13 @@ destroy: check-env
 # Code quality and tests
 # ------------------------------------------------------------
 
-# Run the test suite inside the pinned project virtual environment.
+# Execute checks inside the pinned project virtual environment. --locked
+# prevents the commands from changing dependency resolution in uv.lock.
 test:
 	$(UV) run --locked pytest -q
 
-# Check Python style and common programming errors with the pinned Ruff version.
 lint:
 	$(UV) run --locked ruff check .
 
-# Run both code-quality checks; Make stops if lint fails before running tests.
+# Make stops if lint fails, so tests run only after the style/static gate passes.
 check: lint test
