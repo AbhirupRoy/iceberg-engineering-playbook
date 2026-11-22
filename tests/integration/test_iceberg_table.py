@@ -1,5 +1,9 @@
+"""Integration tests for the physical Iceberg customer table.
 
-"""Integration tests for the physical Iceberg customer table."""
+Unlike catalog-level tests, this module reads Iceberg metadata JSON directly
+from RustFS. It checks selected table-format invariants without relying only
+on Spark's logical view of the table.
+"""
 
 from __future__ import annotations
 
@@ -12,6 +16,8 @@ import pytest
 
 from iceberg_lab.config import DEFAULT_CONFIG
 
+# Iceberg table location relative to the warehouse bucket. The catalog's
+# warehouse URI supplies the bucket; the table identifier supplies this prefix.
 TABLE_PREFIX = "default/customer/"
 EXPECTED_FORMAT_VERSION = 2
 
@@ -40,7 +46,7 @@ def s3_client():
 
 @pytest.fixture(scope="module")
 def warehouse_bucket() -> str:
-    """Extract the bucket name from the configured warehouse URI."""
+    """Extract and validate the bucket name from the s3:// warehouse URI."""
 
     parsed = urlparse(DEFAULT_CONFIG.warehouse_uri)
 
@@ -54,12 +60,21 @@ def warehouse_bucket() -> str:
 
 @pytest.fixture(scope="module")
 def current_metadata(s3_client, warehouse_bucket):
-    """Read the latest Iceberg table metadata JSON from RustFS."""
+    """Read the most recently modified Iceberg table metadata JSON.
+
+    A table commit writes a new metadata JSON file and updates the catalog to
+    reference it. Listing the metadata directory and selecting the newest
+    LastModified object approximates the current metadata file for this
+    single-writer lab. It is not a concurrency-safe way to resolve table state:
+    production clients should resolve metadata through the catalog.
+    """
 
     paginator = s3_client.get_paginator("list_objects_v2")
 
     metadata_objects = []
 
+    # Use the paginator so the test does not silently miss metadata files when
+    # the object listing spans multiple S3 response pages.
     for page in paginator.paginate(
         Bucket=warehouse_bucket,
         Prefix=f"{TABLE_PREFIX}metadata/",
@@ -79,6 +94,8 @@ def current_metadata(s3_client, warehouse_bucket):
             f"s3://{warehouse_bucket}/{TABLE_PREFIX}metadata/"
         )
 
+    # This test assumes a single writer and uses object modification time as
+    # a practical lab shortcut. Do not use this to resolve concurrent commits.
     latest_metadata_object = max(
         metadata_objects,
         key=lambda obj: obj["LastModified"],
@@ -89,6 +106,8 @@ def current_metadata(s3_client, warehouse_bucket):
         Key=latest_metadata_object["Key"],
     )
 
+    # S3 get_object returns a streaming Body. Read its bytes and decode the
+    # JSON document that describes schema, partition specs, snapshots, etc.
     metadata = json.loads(response["Body"].read())
 
     return metadata
@@ -96,14 +115,14 @@ def current_metadata(s3_client, warehouse_bucket):
 
 @pytest.mark.integration
 def test_customer_table_metadata_uses_format_v2(current_metadata):
-    """Verify that the physical Iceberg metadata declares format version 2."""
+    """Verify that the physical metadata declares Iceberg format version 2."""
 
     assert current_metadata["format-version"] == EXPECTED_FORMAT_VERSION
 
 
 @pytest.mark.integration
 def test_customer_table_metadata_contains_table_uuid(current_metadata):
-    """Verify that Iceberg metadata contains a valid table UUID."""
+    """Verify that Iceberg metadata contains a table UUID."""
 
     table_uuid = current_metadata["table-uuid"]
 
@@ -113,7 +132,7 @@ def test_customer_table_metadata_contains_table_uuid(current_metadata):
 
 @pytest.mark.integration
 def test_customer_table_metadata_has_current_snapshot(current_metadata):
-    """Verify that the table has a committed current snapshot."""
+    """Verify that the table points to a committed snapshot in its metadata."""
 
     current_snapshot_id = current_metadata["current-snapshot-id"]
 
@@ -132,7 +151,12 @@ def test_customer_table_metadata_has_current_snapshot(current_metadata):
 def test_customer_table_metadata_has_schema_and_partition_spec(
     current_metadata,
 ):
-    """Verify that the table metadata contains its schema and partition spec."""
+    """Verify the customer schema and day-level partition transform.
+
+    Iceberg stores stable field IDs alongside field names. This assertion
+    focuses on the logical names needed by this lab; later lessons will inspect
+    field IDs and partition-spec evolution explicitly.
+    """
 
     assert current_metadata["schemas"]
     assert current_metadata["partition-specs"]
