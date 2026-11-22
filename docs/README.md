@@ -18,6 +18,7 @@ This repository is a reproducible engineering curriculum, not merely a collectio
 | [Progress tracker](progress-tracker.md) | Status, evidence, decisions, unresolved items, next steps |
 | [Version matrix and decisions](architecture/version-matrix-and-decisions.md) | Pins, architecture decisions, persistence, version-change process |
 | [LAB-01 guide](labs/lab-01-complete-guide.md) | Reproducible setup, operation, inspection, shutdown |
+| [LAB-01 code walkthrough](labs/lab-01-code-walkthrough.md) | File-by-file responsibilities, execution flow, design boundaries |
 | [LAB-01 session log](../labs/lab-01/SESSION-2026-11-22.md) | Dated execution evidence and troubleshooting |
 | [Engineering notes](engineering-notes/README.md) | Cross-cutting engineering lessons |
 
