@@ -29,7 +29,7 @@ catalogs:
   rest:
     implementation: apache-iceberg-rest-fixture
     image: "apache/iceberg-rest-fixture"
-    image_tag: latest
+    image_tag: null
     image_digest: "sha256:db8de90b5b7693d4ac334c336f91d9bbe320d7b19f4f514d26de84cdfbcbfe8d"
     pinning_strategy: digest
     purpose: learning_and_integration_testing
@@ -59,6 +59,8 @@ validation:
   bucket_initialization: passed
   spark_iceberg: passed
   table_write_read: passed
-  physical_inspection: pending
-  nessie_persistence: pending
-  integration_tests: pending
+  physical_inspection: passed
+  nessie_persistence: passed
+  integration_tests: passed
+  automated_startup_workflow: passed
+  lint: passed
