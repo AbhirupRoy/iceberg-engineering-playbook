@@ -1,7 +1,13 @@
 
 #!/usr/bin/env python3
 
-"""Inspect the logical Iceberg table and its physical RustFS objects.\n\nThis script deliberately examines the table from two independent angles:\nSpark uses the catalog to resolve the current table state, while boto3 reads\nthe object-store namespace directly. Comparing both views helps explain the\nseparation between catalog metadata pointers and Iceberg metadata/data files.\n"""
+"""Inspect the logical Iceberg table and its physical RustFS objects.
+
+This script deliberately examines the table from two independent angles:
+Spark uses the catalog to resolve the current table state, while boto3 reads
+the object-store namespace directly. Comparing both views helps explain the
+separation between catalog metadata pointers and Iceberg metadata/data files.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +25,11 @@ from iceberg_lab.spark import create_spark_session
 TABLE_NAME = "demo.default.customer"
 TABLE_STORAGE_PREFIX = "default/customer/"
 
-# Iceberg metadata tables expose different layers of table state. For\n# example, snapshots/history describe committed table versions, files lists\n# data/delete files referenced by metadata, and manifests describes the\n# manifest layer used by query planning. Engine support can vary by version.\nMETADATA_TABLES = (
+# Iceberg metadata tables expose different layers of table state. For
+# example, snapshots/history describe committed table versions, files list
+# data/delete files referenced by metadata, and manifests describe the
+# manifest layer used by query planning. Engine support can vary by version.
+METADATA_TABLES = (
     "snapshots",
     "history",
     "files",
