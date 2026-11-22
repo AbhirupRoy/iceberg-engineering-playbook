@@ -9,8 +9,14 @@ This is the decision record for the local learning environment. Do not change pi
 | Layer | Component | Approved value | Notes |
 |---|---|---|---|
 | Host | Ubuntu Linux VM | Existing host | Preserve OS-managed packages |
-| OS Python | Ubuntu-managed | `/usr/bin/python3` (3.12.3 observed) | Preserve for OS tools |\n| Python manager | pyenv | 2.8.14-17-ge6669f0a observed | User-level interpreter selection |\n| Python | Python | 3.11.18 | pyenv and .python-version |
-| Dependency manager | uv | 0.13.6 observed | Project .venv |\n| Git | Git | 2.43.0 observed | Host source control |\n| Docker | Docker Engine | 29.5.0 observed | Infrastructure only |\n| Compose | Docker Compose plugin | 5.6.1 observed | `docker compose` CLI |\n| Build tools | GCC / GNU Make | 13.3.0 / 4.3 observed | pyenv CPython build and Makefile targets |
+| OS Python | Ubuntu-managed | `/usr/bin/python3` (3.12.3 observed) | Preserve for OS tools |
+| Python manager | pyenv | 2.8.14-17-ge6669f0a observed | User-level interpreter selection |
+| Python | Python | 3.11.18 | pyenv and .python-version |
+| Dependency manager | uv | 0.13.6 observed | Project .venv |
+| Git | Git | 2.43.0 observed | Host source control |
+| Docker | Docker Engine | 29.5.0 observed | Infrastructure only |
+| Compose | Docker Compose plugin | 5.6.1 observed | `docker compose` CLI |
+| Build tools | GCC / GNU Make | 13.3.0 / 4.3 observed | pyenv CPython build and Makefile targets |
 | Python runtime | PySpark | 3.5.9 | Align with Spark runtime |
 | Java | OpenJDK | 17 | Host Spark runtime |
 | Scala binary | Scala | 2.12 | Encoded in runtime artifact |
