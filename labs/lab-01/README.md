@@ -1,24 +1,48 @@
-# Lab 01 - Iceberg Fundamentals
+# LAB-01 — Docker Infrastructure & Iceberg Environment Bootstrap
 
-This lab introduces the core workflow for creating and validating an Iceberg table backed by a local object-store and catalog stack.
+This directory contains the executable LAB-01 assets and dated working-session records.
 
-## Objectives
+## Start here
 
-- Start the local stack
-- Create a Spark catalog and Iceberg table
-- Validate object-store connectivity
-- Inspect generated metadata and table state
+The student-facing, step-by-step instructions are maintained in:
+- [Complete LAB-01 guide](../../docs/labs/lab-01-complete-guide.md)
+- [Code walkthrough](../../docs/labs/lab-01-code-walkthrough.md)
+- [Learning roadmap](../../docs/learning-roadmap.md)
+- [Project progress tracker](../../docs/progress-tracker.md)
 
-## Typical workflow
+## Recommended workflow
 
-1. Run `make up`
-2. Validate storage availability via the Python helper script
-3. Create the customer table using SQL or Python
-4. Inspect table metadata and schema
+```bash
+# Start services, wait for application readiness, validate RustFS,
+# create/recover the sample table, and inspect the table metadata.
+make lab-01-start
 
-## Files
+# Run lint and automated tests.
+make check
 
-- `scripts/create_iceberg_table.py`
-- `scripts/inspect_table.py`
-- `scripts/validate_rustfs.py`
-- `sql/create_customer_table.sql`
+# Stop containers but preserve persistent named volumes.
+make down
+```
+
+## Executable assets
+
+| Path | Responsibility |
+|---|---|
+| scripts/validate_rustfs.py | Validate local S3-compatible endpoint, credentials, bucket, and listing permission |
+| scripts/create_iceberg_table.py | Create/recover the customer table and assert expected rows |
+| scripts/inspect_table.py | Inspect RustFS objects, metadata JSON, Spark table, and metadata tables |
+| sql/create_customer_table.sql | Declarative namespace/table definition and deterministic sample rows |
+
+Shared configuration and Spark session creation live in src/iceberg_lab/. Infrastructure is in infrastructure/docker/; Spark/Iceberg settings are in config/spark/.
+
+## Scope and assumptions
+
+- Active Spark catalog: REST catalog named demo.
+- Table: demo.default.customer.
+- Object store: RustFS bucket warehouse.
+- Table format version: 2; data files: Parquet.
+- Recovery utility is intended for this single-writer local learning lab, not production catalog repair.
+- Nessie is a separate catalog experiment, not the REST fixture's backing database.
+- Do not use destructive volume-removal commands for routine shutdown.
+
+See the complete guide for prerequisites, explanations, validation outputs, troubleshooting, and safe shutdown.
