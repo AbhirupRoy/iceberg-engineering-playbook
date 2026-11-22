@@ -53,7 +53,9 @@ Do not casually upgrade one component in isolation. Check `versions/lab-01-versi
 
 | Component | Project baseline |
 |---|---|
-| Ubuntu system Python | Distribution-managed; `/usr/bin/python3` was 3.12.3 on the working VM |\n| pyenv | 2.8.14-17-ge6669f0a observed |\n| Python | 3.11.18 |
+| Ubuntu system Python | Distribution-managed; `/usr/bin/python3` was 3.12.3 on the working VM |
+| pyenv | 2.8.14-17-ge6669f0a observed |
+| Python | 3.11.18 |
 | uv | 0.13.6 observed in the working environment |
 | PySpark / Spark | 3.5.9 |
 | Scala binary version | 2.12 |
@@ -65,7 +67,10 @@ Do not casually upgrade one component in isolation. Check `versions/lab-01-versi
 | Iceberg format version | 2 |
 | Table data format | Parquet |
 | Docker Engine | 29.5.0 observed in the working environment |
-| Docker Compose plugin | 5.6.1 observed in the working environment |\n| GCC | 13.3.0 observed |\n| GNU Make | 4.3 observed |\n| Git | 2.43.0 observed |
+| Docker Compose plugin | 5.6.1 observed in the working environment |
+| GCC | 13.3.0 observed |
+| GNU Make | 4.3 observed |
+| Git | 2.43.0 observed |
 
 Some host tools (APT packages, Docker Engine, Compose, pyenv) can receive security or maintenance updates. Record the actual installed versions in the environment inventory. The application compatibility baseline above must remain unchanged unless a deliberate architecture decision is made.
 
@@ -240,7 +245,13 @@ For a standard Ubuntu OpenJDK 17 installation, the resolved path is typically un
 /usr/lib/jvm/java-17-openjdk-amd64
 ```
 
-If that is the actual path on the new machine, add it to Bash:
+If that is the actual path on the new machine, add it to Bash once. First check whether the setting is already present:
+
+```bash
+grep -n 'JAVA_HOME' ~/.bashrc || true
+```
+
+If it is absent, append the two settings:
 
 ```bash
 printf '%s\n' \
@@ -248,7 +259,7 @@ printf '%s\n' \
   'export PATH="$JAVA_HOME/bin:$PATH"' >> ~/.bashrc
 ```
 
-If the discovered path differs, substitute the real JDK root. Do not blindly copy the example path.
+If the discovered path differs, substitute the real JDK root. Do not blindly copy the example path. If the lines are already present, do not append duplicates. Reload with `source ~/.bashrc` and verify in a new terminal.
 
 Reload and verify:
 
