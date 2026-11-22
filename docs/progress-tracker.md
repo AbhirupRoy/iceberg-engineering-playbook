@@ -14,7 +14,7 @@ This is the operational companion to the [learning roadmap](learning-roadmap.md)
 
 ## Documentation consolidation
 
-<badge>Knowledge base committed</badge>
+**Status: Knowledge base committed**
 
 - [x] Canonical phases 0–14 roadmap checked in.
 - [x] Progress tracker and LAB-01 evidence reconciled.
