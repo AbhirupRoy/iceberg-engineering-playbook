@@ -368,7 +368,9 @@ Then log out and log back in (or start a new login session) before testing `dock
 
 **Security warning:** membership in the `docker` group grants privileges effectively equivalent to root on the host. Do not add users to this group on a shared or production machine without understanding that trust boundary. This lab assumes a personal, controlled VM.
 
-Use the Compose plugin syntax `docker compose` (space), not the legacy standalone `docker-compose` command.\n\n**Network/firewall warning:** the Compose file publishes RustFS (9000/9001), REST (8181), and Nessie (19120) on host ports without an explicit loopback-only bind address. Docker-published ports can bypass common UFW/firewalld expectations. Keep the VM on a trusted/private network, use strong local credentials if any other host can reach it, and review Docker's firewall guidance before enabling this stack on a shared or internet-facing machine.
+Use the Compose plugin syntax `docker compose` (space), not the legacy standalone `docker-compose` command.
+
+**Network/firewall warning:** the Compose file publishes RustFS (9000/9001), REST (8181), and Nessie (19120) on host ports without an explicit loopback-only bind address. Docker-published ports can bypass common UFW/firewalld expectations. Keep the VM on a trusted/private network, use strong local credentials if any other host can reach it, and review Docker's firewall guidance before enabling this stack on a shared or internet-facing machine.
 
 ## 9. Install uv
 
