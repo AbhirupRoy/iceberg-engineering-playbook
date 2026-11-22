@@ -98,16 +98,16 @@ lab-01-start: lab-01-up
 		service_name="$$1"; \
 		endpoint_url="$$2"; \
 		elapsed_seconds=0; \
-		echo "Waiting for ${service_name}: ${endpoint_url}"; \
+		echo "Waiting for $${service_name}: $${endpoint_url}"; \
 		while [ "$$elapsed_seconds" -lt "$(READY_TIMEOUT_SECONDS)" ]; do \
 			if curl --fail --silent "$$endpoint_url" >/dev/null 2>&1; then \
-				echo "${service_name}: READY"; \
+				echo "$${service_name}: READY"; \
 				return 0; \
 			fi; \
 			sleep "$(READY_POLL_INTERVAL_SECONDS)"; \
 			elapsed_seconds=$$((elapsed_seconds + $(READY_POLL_INTERVAL_SECONDS))); \
 		done; \
-		echo "ERROR: ${service_name} did not become ready within $(READY_TIMEOUT_SECONDS) seconds."; \
+		echo "ERROR: $${service_name} did not become ready within $(READY_TIMEOUT_SECONDS) seconds."; \
 		return 1; \
 	}; \
 	wait_for_endpoint "RustFS" "http://localhost:9000/health/ready"; \
