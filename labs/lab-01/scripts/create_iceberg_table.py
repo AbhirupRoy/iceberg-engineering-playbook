@@ -56,7 +56,6 @@ def load_sql_statements() -> list[str]:
     lab loader is intentionally not a full SQL parser.
     """
 
-
     if not SQL_FILE.is_file():
         raise FileNotFoundError(f"SQL file not found: {SQL_FILE}")
 
