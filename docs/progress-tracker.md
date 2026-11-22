@@ -22,6 +22,7 @@ This is the operational companion to the [learning roadmap](learning-roadmap.md)
 - [x] Sequential LAB-01 operating guide added.
 - [x] File-by-file code walkthrough added.
 - [x] Makefile and environment/persistence engineering notes added.
+- [x] Fresh Ubuntu development environment bootstrap guide consolidated with the chosen host/Python/Java/Docker/Spark setup path.
 - [x] Root README and LAB-01 README linked to the documentation entry points.
 
 Remaining documentation work will continue as new labs are implemented; these documents are a living knowledge base, not a one-time final artifact.
@@ -43,7 +44,7 @@ Remaining documentation work will continue as new labs are implemented; these do
 | Deployment | Spark on host; infrastructure in Docker | Validated |
 | Memory | Approximately 16 GB | Design constraint |
 
-See [version matrix and decisions](architecture/version-matrix-and-decisions.md), [LAB-01 operating guide](labs/lab-01-complete-guide.md), and [code walkthrough](labs/lab-01-code-walkthrough.md).
+See [Linux environment bootstrap](setup/linux-development-environment.md), [version matrix and decisions](architecture/version-matrix-and-decisions.md), [LAB-01 operating guide](labs/lab-01-complete-guide.md), and [code walkthrough](labs/lab-01-code-walkthrough.md).
 
 ## Phase status
 
