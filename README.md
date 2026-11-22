@@ -7,7 +7,8 @@ A reproducible, local-first Apache Iceberg engineering curriculum and lab enviro
 1. Read [the complete learning roadmap](docs/learning-roadmap.md), covering phases 0–14.
 2. Check [the progress tracker](docs/progress-tracker.md) before every session.
 3. Review [the documentation index](docs/README.md).
-4. If setting up a new Ubuntu VM, follow the [fresh Linux development environment bootstrap](docs/setup/linux-development-environment.md).\n5. Follow the [LAB-01 complete guide](docs/labs/lab-01-complete-guide.md).
+4. If setting up a new Ubuntu VM, follow the [fresh Linux development environment bootstrap](docs/setup/linux-development-environment.md).
+5. Follow the [LAB-01 complete guide](docs/labs/lab-01-complete-guide.md).
 5. Review the [version matrix and architecture decisions](docs/architecture/version-matrix-and-decisions.md).
 
 ## Current lab
