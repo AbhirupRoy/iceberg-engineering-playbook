@@ -12,6 +12,20 @@ This is the operational companion to the [learning roadmap](learning-roadmap.md)
 - Final safe shutdown and persistent-volume verification: **Pending**
 - Do not begin the next technical topic until documentation consolidation and LAB-01 closure are complete.
 
+## Documentation consolidation
+
+<badge>Knowledge base committed</badge>
+
+- [x] Canonical phases 0–14 roadmap checked in.
+- [x] Progress tracker and LAB-01 evidence reconciled.
+- [x] Version matrix and architecture decisions documented.
+- [x] Sequential LAB-01 operating guide added.
+- [x] File-by-file code walkthrough added.
+- [x] Makefile and environment/persistence engineering notes added.
+- [x] Root README and LAB-01 README linked to the documentation entry points.
+
+Remaining documentation work will continue as new labs are implemented; these documents are a living knowledge base, not a one-time final artifact.
+
 ## Approved environment baseline
 
 | Area | Baseline | Status |
@@ -29,7 +43,7 @@ This is the operational companion to the [learning roadmap](learning-roadmap.md)
 | Deployment | Spark on host; infrastructure in Docker | Validated |
 | Memory | Approximately 16 GB | Design constraint |
 
-See [version matrix and decisions](architecture/version-matrix-and-decisions.md).
+See [version matrix and decisions](architecture/version-matrix-and-decisions.md), [LAB-01 operating guide](labs/lab-01-complete-guide.md), and [code walkthrough](labs/lab-01-code-walkthrough.md).
 
 ## Phase status
 
