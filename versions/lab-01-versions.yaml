@@ -1,13 +1,23 @@
+# LAB-01 is the source-of-truth compatibility and environment record.
+# Keep these values aligned with Docker Compose, Spark configuration,
+# pyproject.toml/uv.lock, and the documented architecture decisions.
+# This file records the versions selected for the lab; it does not install
+# software or dynamically configure the services.
+
 lab:
   id: LAB-01
   name: Docker Infrastructure & Iceberg Environment Bootstrap
   status: in_progress
 
+# Host-side runtimes. Spark is executed locally on the Ubuntu host, not
+# inside Docker; Java and Python versions therefore matter to the host setup.
 runtime:
   python: "3.11.18"
   java: "17"
   scala: "2.12"
 
+# Iceberg table-format version is distinct from the Parquet file format.
+# The Spark runtime artifact suffix must match Spark 3.5 and Scala 2.12.
 iceberg:
   version: "1.12.0"
   format_version: 2
@@ -18,6 +28,8 @@ spark:
   version: "3.5.9"
   deployment: local
 
+# RustFS implements the S3 API locally. The warehouse bucket stores Iceberg
+# metadata, manifests, and data files; path-style access is enabled in clients.
 storage:
   provider: rustfs
   version: "1.0.4"
@@ -25,6 +37,9 @@ storage:
   bucket: warehouse
   path_style_access: true
 
+# These are two independent catalog experiments, not two endpoints for the
+# same catalog instance. The REST fixture is pinned by immutable digest
+# because its image does not use a conventional release tag in this setup.
 catalogs:
   rest:
     implementation: apache-iceberg-rest-fixture
@@ -43,16 +58,22 @@ data:
   format: parquet
   iceberg_format_version: 2
 
+# Docker Compose is the CLI plugin version observed in the lab environment.
+# target_memory_gb is the approximate VM capacity used to size local services.
 environment:
   docker_compose: "5.6.1"
   target_memory_gb: 16
 
+# The AWS CLI image is only a client utility used to create/check the bucket
+# through RustFS's local S3-compatible endpoint; it does not provision AWS.
 infrastructure_images:
   aws_cli:
     image: "amazon/aws-cli"
     version: "2.32.15"
     purpose: warehouse_bucket_initialization
 
+# These flags summarize validation evidence captured during the lab.
+# Update a value only after the corresponding check has actually been run.
 validation:
   rustfs: passed
   rest_fixture: passed
