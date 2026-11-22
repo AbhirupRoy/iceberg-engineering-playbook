@@ -108,7 +108,7 @@ sudo apt install -y \
   git curl wget ca-certificates gnupg \
   build-essential make gcc \
   zlib1g-dev libssl-dev libbz2-dev libreadline-dev \
-  libsqlite3-dev libncursesw5-dev xz-utils tk-dev \
+  libsqlite3-dev libncurses-dev xz-utils tk-dev \
   libxml2-dev libxmlsec1-dev libffi-dev liblzma-dev \
   libgdbm-dev libnss3-dev uuid-dev
 ```
@@ -153,7 +153,7 @@ grep -n 'PYENV_ROOT\|pyenv init' ~/.bashrc
 If no pyenv initialization is already present, append these lines:
 
 ```bash
-printf '%s\\n' \
+printf '%s\n' \
   'export PYENV_ROOT="$HOME/.pyenv"' \
   '[[ -d "$PYENV_ROOT/bin" ]] && export PATH="$PYENV_ROOT/bin:$PATH"' \
   'eval "$(pyenv init - bash)"' >> ~/.bashrc
@@ -215,7 +215,7 @@ type -a python
 type -a python3
 alias python 2>/dev/null || true
 alias python3 2>/dev/null || true
-printf '%s\\n' "$PATH"
+printf '%s\n' "$PATH"
 ```
 
 If aliases force a different interpreter, inspect the relevant shell startup file (usually `~/.bashrc`) and remove or comment out only the conflicting alias lines. Do not replace or delete Ubuntu's `/usr/bin/python3`.
@@ -247,7 +247,7 @@ For a standard Ubuntu OpenJDK 17 installation, the resolved path is typically un
 If that is the actual path on the new machine, add it to Bash:
 
 ```bash
-printf '%s\\n' \
+printf '%s\n' \
   'export JAVA_HOME="/usr/lib/jvm/java-17-openjdk-amd64"' \
   'export PATH="$JAVA_HOME/bin:$PATH"' >> ~/.bashrc
 ```
@@ -260,7 +260,7 @@ Reload and verify:
 source ~/.bashrc
 java -version
 javac -version
-printf '%s\\n' "$JAVA_HOME"
+printf '%s\n' "$JAVA_HOME"
 ```
 
 Expected major version: 17. The patch/build number can vary with Ubuntu security updates.
@@ -286,7 +286,7 @@ sudo chmod a+r /etc/apt/keyrings/docker.asc
 Create the repository definition without an interactive editor:
 
 ```bash
-printf '%s\\n' \
+printf '%s\n' \
   'Types: deb' \
   'URIs: https://download.docker.com/linux/ubuntu' \
   "Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")" \
@@ -338,7 +338,7 @@ uv manages the project's Python virtual environment and dependency installation.
 Install the observed project tool version:
 
 ```bash
-curl -LsSf https://astral.sh/uv/0.13.6/install.sh | sh
+curl -LsSf https://astral.sh/uv/install.sh | env UV_VERSION=0.13.6 sh
 ```
 
 Security note: this downloads and executes the official installer. For a security-sensitive environment, inspect the installer first and follow the official uv installation page. The installer normally places the executable under the user's local binary directory.
@@ -554,7 +554,7 @@ Record the actual outputs and OS release in a dated session log. A clean-room re
 | Python version differs from 3.11.18 | Wrong directory, missing .python-version, alias, or PATH order | `pwd`; `pyenv version`; `type -a python python3` |
 | Python build lacks `ssl` or `sqlite3` | Build libraries missing before pyenv installation | Install missing `-dev` package, then reinstall Python 3.11.18 |
 | `uv: command not found` | User binary directory absent from PATH | `command -v uv`; inspect PATH and shell profile |
-| Spark cannot find Java | JAVA_HOME or PATH incorrect | `java -version`; `javac -version`; `printf '%s\\n' "$JAVA_HOME"` |
+| Spark cannot find Java | JAVA_HOME or PATH incorrect | `java -version`; `javac -version`; `printf '%s\n' "$JAVA_HOME"` |
 | Docker permission denied | User lacks daemon access | `sudo docker ps`; review Docker group security and login session |
 | Compose command missing | Compose plugin not installed | `docker compose version`; install `docker-compose-plugin` |
 | Compose reports port already allocated | Another process owns a required host port | `ss -lntp` |
