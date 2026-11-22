@@ -8,7 +8,8 @@ This repository is a reproducible engineering curriculum, not merely a collectio
 2. Review the [learning roadmap](learning-roadmap.md).
 3. Check the [progress tracker](progress-tracker.md) before each session.
 4. Read [version matrix and architecture decisions](architecture/version-matrix-and-decisions.md) before changing infrastructure or dependencies.
-5. For a new Ubuntu VM, follow the [fresh Linux development environment bootstrap](setup/linux-development-environment.md) first.\n6. Follow the [LAB-01 complete guide](labs/lab-01-complete-guide.md).
+5. For a new Ubuntu VM, follow the [fresh Linux development environment bootstrap](setup/linux-development-environment.md) first.
+6. Follow the [LAB-01 complete guide](labs/lab-01-complete-guide.md).
 
 ## Documentation map
 
@@ -17,7 +18,8 @@ This repository is a reproducible engineering curriculum, not merely a collectio
 | [Learning roadmap](learning-roadmap.md) | Phases 0–14, objectives, exit criteria, lab mapping |
 | [Progress tracker](progress-tracker.md) | Status, evidence, decisions, unresolved items, next steps |
 | [Version matrix and decisions](architecture/version-matrix-and-decisions.md) | Pins, architecture decisions, persistence, version-change process |
-| [Linux environment bootstrap](setup/linux-development-environment.md) | Fresh Ubuntu VM prerequisites, installations, rationale, project setup, and validation |\n| [LAB-01 guide](labs/lab-01-complete-guide.md) | Lab infrastructure operation, table creation, inspection, troubleshooting, shutdown |
+| [Linux environment bootstrap](setup/linux-development-environment.md) | Fresh Ubuntu VM prerequisites, installations, rationale, project setup, and validation |
+| [LAB-01 guide](labs/lab-01-complete-guide.md) | Lab infrastructure operation, table creation, inspection, troubleshooting, shutdown |
 | [LAB-01 code walkthrough](labs/lab-01-code-walkthrough.md) | File-by-file responsibilities, execution flow, design boundaries |
 | [LAB-01 session log](../labs/lab-01/SESSION-2026-11-22.md) | Dated execution evidence and troubleshooting |
 | [Engineering notes](engineering-notes/README.md) | Cross-cutting engineering lessons |
