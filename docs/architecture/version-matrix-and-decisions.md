@@ -2,15 +2,15 @@
 
 Last reconciled: 2026-11-22
 
-This is the decision record for the local learning environment. Do not change pins casually. Record evidence and migration impact before changing versions.
+This is the decision record for the local learning environment. Do not change pins casually. Record evidence and migration impact before changing versions. The host installation sequence and the reasoning behind the selected toolchain are documented in the [Linux development environment bootstrap](../setup/linux-development-environment.md).
 
 ## 1. Approved version matrix
 
 | Layer | Component | Approved value | Notes |
 |---|---|---|---|
 | Host | Ubuntu Linux VM | Existing host | Preserve OS-managed packages |
-| Python | Python | 3.11.18 | pyenv and .python-version |
-| Dependency manager | uv | 0.13.6 observed | Project .venv |
+| OS Python | Ubuntu-managed | `/usr/bin/python3` (3.12.3 observed) | Preserve for OS tools |\n| Python manager | pyenv | 2.8.14-17-ge6669f0a observed | User-level interpreter selection |\n| Python | Python | 3.11.18 | pyenv and .python-version |
+| Dependency manager | uv | 0.13.6 observed | Project .venv |\n| Git | Git | 2.43.0 observed | Host source control |\n| Docker | Docker Engine | 29.5.0 observed | Infrastructure only |\n| Compose | Docker Compose plugin | 5.6.1 observed | `docker compose` CLI |\n| Build tools | GCC / GNU Make | 13.3.0 / 4.3 observed | pyenv CPython build and Makefile targets |
 | Python runtime | PySpark | 3.5.9 | Align with Spark runtime |
 | Java | OpenJDK | 17 | Host Spark runtime |
 | Scala binary | Scala | 2.12 | Encoded in runtime artifact |
