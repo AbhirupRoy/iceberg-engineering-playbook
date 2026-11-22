@@ -282,6 +282,23 @@ Docker is used for infrastructure services only. Spark remains a host process.
 
 Follow the current official Docker instructions for the specific Ubuntu release. The commands below reflect Docker's APT repository method and use the Ubuntu repository URL. They are not Debian instructions.
 
+Before installing, inspect and remove conflicting distro/legacy packages if present. This matters because Docker Engine supplies its own `containerd.io` dependency, which can conflict with separately installed `containerd` or `runc`. The check below only removes the named conflicting packages; it does not delete Docker images or volumes:
+
+```bash
+conflicting_packages=$(dpkg-query -W -f='${binary:Package}\n' \
+  docker.io docker-compose docker-compose-v2 docker-doc docker-buildx \
+  podman-docker containerd runc 2>/dev/null || true)
+
+if [ -n "$conflicting_packages" ]; then
+  printf 'Removing conflicting packages:\n%s\n' "$conflicting_packages"
+  sudo apt remove -y $conflicting_packages
+else
+  echo "No conflicting Docker packages found."
+fi
+```
+
+If an existing Docker installation contains data, do not purge Docker or delete `/var/lib/docker` as part of this setup. The package removal above is not a request to erase existing containers, images, or volumes.
+
 ```bash
 sudo apt update
 sudo apt install -y ca-certificates curl
@@ -336,7 +353,7 @@ Then log out and log back in (or start a new login session) before testing `dock
 
 **Security warning:** membership in the `docker` group grants privileges effectively equivalent to root on the host. Do not add users to this group on a shared or production machine without understanding that trust boundary. This lab assumes a personal, controlled VM.
 
-Use the Compose plugin syntax `docker compose` (space), not the legacy standalone `docker-compose` command.
+Use the Compose plugin syntax `docker compose` (space), not the legacy standalone `docker-compose` command.\n\n**Network/firewall warning:** the Compose file publishes RustFS (9000/9001), REST (8181), and Nessie (19120) on host ports without an explicit loopback-only bind address. Docker-published ports can bypass common UFW/firewalld expectations. Keep the VM on a trusted/private network, use strong local credentials if any other host can reach it, and review Docker's firewall guidance before enabling this stack on a shared or internet-facing machine.
 
 ## 9. Install uv
 
@@ -345,7 +362,7 @@ uv manages the project's Python virtual environment and dependency installation.
 Install the observed project tool version:
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | env UV_VERSION=0.13.6 sh
+curl -LsSf https://astral.sh/uv/0.13.6/install.sh | sh
 ```
 
 Security note: this downloads and executes the official installer. For a security-sensitive environment, inspect the installer first and follow the official uv installation page. The installer normally places the executable under the user's local binary directory.
@@ -624,7 +641,7 @@ Use the upstream instructions when package repositories, installer behavior, or 
 - [pyenv Python build dependencies](https://github.com/pyenv/pyenv/wiki#suggested-build-environment)
 - [uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 - [Docker Engine installation on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
-- [Docker post-installation steps for Linux](https://docs.docker.com/engine/install/linux-postinstall/)
+- [Docker post-installation steps for Linux](https://docs.docker.com/engine/install/linux-postinstall/)\n- [Docker packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
 - [Docker Compose plugin installation](https://docs.docker.com/compose/install/linux/)
 - [Ubuntu Java development setup](https://ubuntu.com/developers/docs/howto/java-setup/)
 
