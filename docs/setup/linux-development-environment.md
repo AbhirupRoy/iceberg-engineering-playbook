@@ -320,22 +320,29 @@ printf '%s\n' \
   sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null
 ```
 
-Update APT and install the Docker Engine, CLI, container runtime, build plugin, and Compose plugin:
+Refresh APT and inspect the package versions available for this Ubuntu release:
 
 ```bash
 sudo apt update
-sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-```
-
-Why use the official repository: it provides Docker's Engine and Compose plugin packages. Avoid mixing the distribution's `docker.io` package with Docker CE packages unless you have deliberately selected and documented that packaging model.
-
-The original VM reported Docker Engine 29.5.0 and Compose plugin 5.6.1. APT package revisions include distribution-specific suffixes, so the short `docker --version` value alone is not enough to reconstruct the exact Debian package revision. Before installing, inspect available package versions:
-
-```bash
 apt-cache madison docker-ce docker-ce-cli docker-compose-plugin containerd.io docker-buildx-plugin
 ```
 
-Choose the Docker Engine and Compose plugin versions that match the approved matrix where those versions are available for the Ubuntu release. For exact package-level reproducibility, install the full package version strings reported by APT (including epoch/revision suffixes), and record them in the dated environment inventory. If the approved versions are unavailable for that Ubuntu release, do not silently claim an exact match: install a supported compatible version only after recording the deviation in the version matrix. The existing environment's exact APT package revision strings were not captured, so this guide does not invent them.
+The original VM reported Docker Engine 29.5.0 and Compose plugin 5.6.1. APT package revisions include distribution-specific suffixes, so the short `docker --version` value alone is not enough to reconstruct the exact Debian package revision. The original VM's exact APT package revision strings were not captured, so this guide does not invent them.
+
+For the closest reproduction, select Docker Engine 29.5.0 and Compose plugin 5.6.1 if the Ubuntu repository still offers them. Pin the complete APT package versions (including epoch/revision suffixes) rather than installing a floating latest version. The install command has this form; replace every placeholder with the exact version string returned by `apt-cache madison`:
+
+```bash
+sudo apt install -y \
+  docker-ce='<docker-ce-version>' \
+  docker-ce-cli='<docker-ce-cli-version>' \
+  containerd.io='<containerd-version>' \
+  docker-buildx-plugin='<buildx-plugin-version>' \
+  docker-compose-plugin='<compose-plugin-version>'
+```
+
+Do not paste the angle-bracket placeholders literally. If the approved Engine or Compose versions are no longer available for that Ubuntu release, select a supported compatible set, record the deviation in the version matrix, and validate the full lab before proceeding.
+
+Why use the official repository: it provides Docker's Engine and Compose plugin packages. Avoid mixing the distribution's `docker.io` package with Docker CE packages unless you have deliberately selected and documented that packaging model.
 
 ### 8.2 Start and verify Docker
 
